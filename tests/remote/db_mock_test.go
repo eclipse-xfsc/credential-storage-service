@@ -39,6 +39,11 @@ func (q *QueryMock) Exec() error {
 
 // Scan wraps the query's Scan method
 func (q *QueryMock) Scan(dest ...interface{}) error {
+	for _, expected := range q.ExpectedCalls {
+		if expected.Method == "Scan" {
+			return q.Called(dest...).Error(0)
+		}
+	}
 	return nil
 }
 

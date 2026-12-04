@@ -1,0 +1,2 @@
+# Embedded CQL checksums must be stable across Windows and Linux checkouts.
+*.cql text eol=lf

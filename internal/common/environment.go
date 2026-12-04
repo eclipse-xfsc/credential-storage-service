@@ -118,12 +118,12 @@ func (e *Environment) IsHealthy() bool {
 	return !e.session.Closed()
 }
 
-func (env *Environment) SetSwaggerBasePath(path string) {
+func (e *Environment) SetSwaggerBasePath(path string) {
 	docs.SwaggerInfo.BasePath = path + BasePath
 }
 
 // SwaggerOptions swagger config options. See https://github.com/swaggo/gin-swagger?tab=readme-ov-file#configuration
-func (env *Environment) SwaggerOptions() []func(config *ginSwagger.Config) {
+func (e *Environment) SwaggerOptions() []func(config *ginSwagger.Config) {
 	return []func(config *ginSwagger.Config){
 		ginSwagger.DefaultModelsExpandDepth(10),
 	}

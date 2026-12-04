@@ -3,6 +3,7 @@ package tests
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/eclipse-xfsc/credential-storage-service/internal/model"
 
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eclipse-xfsc/crypto-provider-core/v2/types"
 	"github.com/gin-gonic/gin"
@@ -271,60 +273,29 @@ func TestAddCredential(t *testing.T) {
 
 func TestGetCredential(t *testing.T) {
 	common.WithTestEnvironment(credentialEnv, func() {
-
+		plaintext := []byte(`{"type":"VerifiableCredential","name":"stored fixture"}`)
+		encrypted, err := cryptoProvider.EncryptMessage("ABCD123", credentialEnv.GetCryptoNamespace(), credentialEnv.GetCryptoGroup(), plaintext, context.Background(), credentialEnv.GetCryptoProvider())
+		require.NoError(t, err)
 		mockDb := &SessionMock{}
 		mockQ := &QueryMock{}
-		mockQ.
-			On("Scan", mock.Anything).
-			Run(func(args mock.Arguments) {
-				arg := args.Get(0).(*model.GetCredentialModel)
-				arg.Credentials = map[string]interface{}{"cred1": "cred1"}
-				arg.Receipt = "receipt"
-			})
-		mockDb.
-			On("Query", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-			Return(mockQ)
+		mockQ.On("Scan", mock.Anything).Run(func(args mock.Arguments) {
+			records := args.Get(0).(*map[string]string)
+			*records = map[string]string{"cred1": base64.RawStdEncoding.EncodeToString(encrypted)}
+		}).Return(nil).Once()
+		// The encrypted endpoint writes a transaction receipt before reading credentials.
+		mockDb.On("Query", mock.Anything, mock.Anything).Return(mockQ).Twice()
 		credentialEnv.SetSession(mockDb)
-		jwk, _ := CreateTestJWK()
-
-		var rawKey interface{}
-		k, _ := jwk.PublicKey()
-		k.Raw(&rawKey)
-
 		recorder := httptest.NewRecorder()
-
-		request, err := http.NewRequest("GET", "/EU/DE/tenant_space/ABCD123/test", nil)
-		request.Header.Add("Content-Type", "application/jose")
-		if err != nil {
-			t.Error()
-		}
-
+		request := httptest.NewRequest("GET", "/EU/DE/tenant_space/ABCD123/test", nil)
+		request.Header.Set("Content-Type", "application/jose")
 		credentialEngine.ServeHTTP(recorder, request)
-
-		if recorder.Result().StatusCode != 200 {
-			t.Error()
-		}
-
-		body := recorder.Body.String()
-
-		var j map[string]interface{}
-		err = json.Unmarshal([]byte(body), &j)
-		print(body)
-		if err != nil {
-			t.Error()
-		}
-
-		_, ok := j["receipt"]
-
-		if !ok {
-			t.Error()
-		}
-
-		_, ok = j["credentials"]
-
-		if !ok {
-			t.Error()
-		}
+		require.Equal(t, http.StatusOK, recorder.Code)
+		var result model.GetCredentialModel
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &result))
+		require.NotEmpty(t, result.Receipt)
+		require.Equal(t, string(plaintext), result.Credentials["cred1"])
+		mockQ.AssertExpectations(t)
+		mockDb.AssertExpectations(t)
 	})
 }
 

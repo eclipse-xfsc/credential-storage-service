@@ -157,6 +157,9 @@ func initializeCrypto() (error, func()) {
 	defer cancel()
 
 	provider, stop, err := core.CreateCryptoEngine(cctx, config.CurrentStorageConfig.Crypto.GrpcAddr, insecure.NewCredentials())
+	if err != nil {
+		return fmt.Errorf("create crypto gRPC client: %w", err), nil
+	}
 	if provider == nil {
 		return fmt.Errorf("failed to create crypto gRPC client for %q", config.CurrentStorageConfig.Crypto.GrpcAddr), nil
 	}

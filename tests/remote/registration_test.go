@@ -62,7 +62,7 @@ func TestAddNewDevice(t *testing.T) {
 	}
 
 	recorder := httptest.NewRecorder()
-	request, err := http.NewRequest("GET", "/ABCD123/test/register", nil)
+	request, err := http.NewRequest("GET", "/tenant_space/ABCD123/test/register", nil)
 	request.Header.Add("Content-Type", "application/json")
 	request = request.WithContext(context.WithValue(request.Context(), model.AuthModelKey, authModel))
 	if err != nil {
@@ -100,7 +100,7 @@ func TestGetSession(t *testing.T) {
 	}
 
 	recorder := httptest.NewRecorder()
-	request, err := http.NewRequest("GET", "/ABCD123/test2/session", nil)
+	request, err := http.NewRequest("GET", "/tenant_space/ABCD123/test2/session", nil)
 	request.Header.Add("Content-Type", "application/json")
 	request = request.WithContext(context.WithValue(request.Context(), model.AuthModelKey, authModel))
 	if err != nil {

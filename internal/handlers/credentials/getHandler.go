@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	b64 "encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -105,24 +104,11 @@ func getCredentials(ctx context.Context, authModel model.AuthModel, env *common.
 				return &model, nil
 			}
 
-			for k, v := range credentials {
-				cipher, err := b64.RawStdEncoding.DecodeString(v)
-				if err == nil {
-					msg, err := crypto.DecryptMessage(authModel.Account, cipher, env.GetCryptoNamespace(), env.GetCryptoGroup(), ctx, env.GetCryptoProvider())
-
-					if err != nil {
-						logger.Error(err, "")
-						continue
-					}
-
-					if err == nil {
-						model.Credentials[k] = string(msg)
-					} else {
-						logger.Error(err, "")
-					}
-				}
-
+			model.Credentials, err = decryptCredentialRecords(ctx, credentials, authModel, env)
+			if err != nil {
+				return nil, err
 			}
+
 			return &model, nil
 		}
 
@@ -143,19 +129,9 @@ func getCredentials(ctx context.Context, authModel model.AuthModel, env *common.
 			return &model, nil
 		}
 
-		foundCredentials := make(map[string]interface{}, 0)
-		for k, v := range credentials {
-			cipher, err := b64.RawStdEncoding.DecodeString(v)
-			if err == nil {
-				msg, err := crypto.DecryptMessage(authModel.Account, cipher, env.GetCryptoNamespace(), env.GetCryptoGroup(), ctx, env.GetCryptoProvider())
-
-				if err != nil {
-					logger.Error(err, "")
-					continue
-				}
-
-				foundCredentials[k] = string(msg)
-			}
+		foundCredentials, err := decryptCredentialRecords(ctx, credentials, authModel, env)
+		if err != nil {
+			return nil, err
 		}
 
 		logger.Info("Found credentials before filter", "amount", len(foundCredentials))
@@ -174,6 +150,19 @@ func getCredentials(ctx context.Context, authModel model.AuthModel, env *common.
 	}
 
 	return nil, errors.New("Error Getting Credentials.")
+}
+
+func decryptCredentialRecords(ctx context.Context, credentials map[string]string, authModel model.AuthModel, env *common.Environment) (map[string]interface{}, error) {
+	result, failures := decryptRecords(ctx, credentials, func(cipher []byte) ([]byte, error) {
+		return crypto.DecryptMessage(authModel.Account, cipher, env.GetCryptoNamespace(), env.GetCryptoGroup(), ctx, env.GetCryptoProvider())
+	})
+	for _, err := range failures {
+		env.GetLogger().Error(err, "")
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return result, nil
 }
 
 func loadCredentials(authModel model.AuthModel, env common.Environment, session connection.SessionInterface, presentation bool) (map[string]string, error) {
@@ -198,7 +187,7 @@ func loadCredentials(authModel model.AuthModel, env common.Environment, session 
 		authModel.Account,
 		authModel.TenantId).Consistency(gocql.LocalQuorum).Scan(&objects)
 
-	if err != nil && errors.Is(gocql.ErrNotFound, err) {
+	if errors.Is(err, gocql.ErrNotFound) {
 		return make(map[string]string), nil
 	} else if err != nil {
 		return nil, errors.Join(errors.New("db query error"), err)
