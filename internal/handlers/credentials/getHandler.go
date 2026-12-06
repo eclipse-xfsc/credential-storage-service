@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 
+	messaging "github.com/eclipse-xfsc/nats-message-library"
+
 	"github.com/eclipse-xfsc/credential-storage-service/internal/common"
 	"github.com/eclipse-xfsc/credential-storage-service/internal/connection"
 	"github.com/eclipse-xfsc/credential-storage-service/internal/crypto"
@@ -90,7 +92,7 @@ func getCredentials(ctx context.Context, authModel model.AuthModel, env *common.
 		receipt := handlers.CreateTransactionReciept(ctx, authModel, env)
 
 		if receipt != nil {
-			credentials, err := loadCredentials(authModel, *env, session, presentation)
+			credentials, bindings, err := loadCredentials(authModel, *env, session, presentation)
 
 			if err != nil {
 				return nil, err
@@ -117,6 +119,12 @@ func getCredentials(ctx context.Context, authModel model.AuthModel, env *common.
 
 					if err == nil {
 						model.Credentials[k] = string(msg)
+						if binding, ok := bindings[k]; ok {
+							if model.HolderBindings == nil {
+								model.HolderBindings = make(map[string]messaging.HolderBinding)
+							}
+							model.HolderBindings[k] = binding
+						}
 					} else {
 						logger.Error(err, "")
 					}
@@ -130,7 +138,7 @@ func getCredentials(ctx context.Context, authModel model.AuthModel, env *common.
 	}
 
 	if env.GetContentType() == common.NormalContentType {
-		credentials, err := loadCredentials(authModel, *env, session, presentation)
+		credentials, bindings, err := loadCredentials(authModel, *env, session, presentation)
 
 		if err != nil {
 			return nil, err
@@ -166,8 +174,26 @@ func getCredentials(ctx context.Context, authModel model.AuthModel, env *common.
 				return nil, err
 			}
 			model.Groups = res
+			for _, group := range res {
+				for id := range group.Credentials {
+					if binding, ok := bindings[id]; ok {
+						if model.HolderBindings == nil {
+							model.HolderBindings = make(map[string]messaging.HolderBinding)
+						}
+						model.HolderBindings[id] = binding
+					}
+				}
+			}
 		} else {
 			model.Credentials = foundCredentials
+			for id := range foundCredentials {
+				if binding, ok := bindings[id]; ok {
+					if model.HolderBindings == nil {
+						model.HolderBindings = make(map[string]messaging.HolderBinding)
+					}
+					model.HolderBindings[id] = binding
+				}
+			}
 		}
 
 		return &model, nil
@@ -176,7 +202,7 @@ func getCredentials(ctx context.Context, authModel model.AuthModel, env *common.
 	return nil, errors.New("Error Getting Credentials.")
 }
 
-func loadCredentials(authModel model.AuthModel, env common.Environment, session connection.SessionInterface, presentation bool) (map[string]string, error) {
+func loadCredentials(authModel model.AuthModel, env common.Environment, session connection.SessionInterface, presentation bool) (map[string]string, map[string]messaging.HolderBinding, error) {
 
 	object := "credentials"
 
@@ -184,7 +210,12 @@ func loadCredentials(authModel model.AuthModel, env common.Environment, session 
 		object = "presentations"
 	}
 
-	var objects map[string]string
+	var objects, rawBindings map[string]string
+	dest := []interface{}{&objects}
+	if !presentation {
+		object += ", holder_bindings"
+		dest = append(dest, &rawBindings)
+	}
 	queryString := fmt.Sprintf(`SELECT %s FROM ocm.credentials WHERE accountPartition=? AND 
 																					region=? AND 
 																					country=? AND 
@@ -196,14 +227,25 @@ func loadCredentials(authModel model.AuthModel, env common.Environment, session 
 		authModel.Region,
 		authModel.Country,
 		authModel.Account,
-		authModel.TenantId).Consistency(gocql.LocalQuorum).Scan(&objects)
+		authModel.TenantId).Consistency(gocql.LocalQuorum).Scan(dest...)
 
 	if err != nil && errors.Is(gocql.ErrNotFound, err) {
-		return make(map[string]string), nil
+		return make(map[string]string), nil, nil
 	} else if err != nil {
-		return nil, errors.Join(errors.New("db query error"), err)
+		return nil, nil, errors.Join(errors.New("db query error"), err)
 	} else {
-		return objects, err
+		bindings := make(map[string]messaging.HolderBinding)
+		for id, raw := range rawBindings {
+			if _, ok := objects[id]; !ok {
+				continue
+			}
+			var binding messaging.HolderBinding
+			if err := json.Unmarshal([]byte(raw), &binding); err != nil {
+				return nil, nil, fmt.Errorf("invalid stored holder binding: %w", err)
+			}
+			bindings[id] = binding
+		}
+		return objects, bindings, nil
 	}
 }
 

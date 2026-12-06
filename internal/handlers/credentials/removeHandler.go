@@ -62,18 +62,24 @@ func removeCredential(ctx context.Context, id string, authModel model.AuthModel,
 
 	session := env.GetSession()
 
-	queryString := fmt.Sprintf(`DELETE %s[?] FROM ocm.credentials  WHERE accountPartition=? AND
+	columns := object + "[?]"
+	args := []interface{}{id}
+	if !presentation {
+		columns += ", holder_bindings[?]"
+		args = append(args, id)
+	}
+	queryString := fmt.Sprintf(`DELETE %s FROM ocm.credentials  WHERE accountPartition=? AND
 																						   region=? AND 
 																						   country=? AND 
 																						   account=? AND
-																						   tenant=?;`, object)
-	err := session.Query(queryString,
-		id,
+																						   tenant=?;`, columns)
+	args = append(args,
 		env.GetAccountPartition(authModel.Account),
 		authModel.Region,
 		authModel.Country,
 		authModel.Account,
-		authModel.TenantId).Consistency(gocql.LocalQuorum).WithContext(ctx).Exec()
+		authModel.TenantId)
+	err := session.Query(queryString, args...).Consistency(gocql.LocalQuorum).WithContext(ctx).Exec()
 
 	if err != nil {
 		return errors.New(deleteCredentialError)

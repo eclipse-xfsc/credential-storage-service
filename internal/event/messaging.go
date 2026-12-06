@@ -75,10 +75,11 @@ func handler(event event.Event) {
 	var newMessage messaging.StorageServiceStoreMessage
 	err := json.Unmarshal(event.Data(), &newMessage)
 	if err != nil {
-		log.Errorf("error occured while unmarshal Message %v: %v", event, err)
+		log.Errorf("error decoding storage message: %v", err)
+		return
 	}
 
-	log.Debugf("new Message received: %v", newMessage)
+	log.Debug("storage message received")
 
 	getType(newMessage, common.GetEnvironment())
 }
@@ -115,7 +116,7 @@ func getType(msg messaging.StorageServiceStoreMessage, env *common.Environment) 
 		}
 		recipients := message.Recipients()
 		if len(recipients) == 1 {
-			if _, err := services.StoreMessage(context.Background(), msg.Id, msg.Payload, authModel, env, presentation); err != nil {
+			if _, err := services.StoreMessage(context.Background(), msg.Id, msg.Payload, authModel, env, presentation, msg.HolderBinding); err != nil {
 				logger.Error(err, "could not store message")
 				return
 			}
@@ -126,7 +127,7 @@ func getType(msg messaging.StorageServiceStoreMessage, env *common.Environment) 
 			logger.Error(err, "not a json body")
 			return
 		}*/
-		if _, err := services.StoreMessage(context.Background(), msg.Id, msg.Payload, authModel, env, presentation); err != nil {
+		if _, err := services.StoreMessage(context.Background(), msg.Id, msg.Payload, authModel, env, presentation, msg.HolderBinding); err != nil {
 			logger.Error(err, "could not store message")
 			return
 		}
