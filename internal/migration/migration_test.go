@@ -29,3 +29,11 @@ INSERT INTO sample (id, value) VALUES ('1', 'a; b');
 	require.Len(t, statements, 2)
 	require.Contains(t, statements[1], "'a; b'")
 }
+
+func TestHolderBindingMigration(t *testing.T) {
+	migrations, err := loadMigrations()
+	require.NoError(t, err)
+	require.Len(t, migrations, 3)
+	require.Equal(t, 3, migrations[2].Version)
+	require.Contains(t, migrations[2].Content, "ADD holder_bindings map<text,text>")
+}

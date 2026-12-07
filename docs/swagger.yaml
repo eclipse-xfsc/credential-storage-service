@@ -10,6 +10,10 @@ definitions:
         type: array
       receipt:
         type: string
+      holderBindings:
+        type: object
+        additionalProperties:
+          $ref: '#/definitions/messaging.HolderBinding'
     type: object
   presentation.Alg:
     enum:
@@ -183,6 +187,21 @@ definitions:
       rule:
         $ref: '#/definitions/presentation.Rule'
     type: object
+  messaging.HolderBinding:
+    type: object
+    required:
+    - namespace
+    - group
+    - keyId
+    properties:
+      namespace:
+        type: string
+      group:
+        type: string
+      keyId:
+        type: string
+      jwkThumbprint:
+        type: string
 host: localhost:8080
 info:
   contact: {}
@@ -191,7 +210,7 @@ info:
     name: Apache 2.0
     url: http://www.apache.org/licenses/LICENSE-2.0.html
   title: Storage service API
-  version: "1.0"
+  version: '1.0'
 paths:
   /credentials:
     post:
@@ -217,15 +236,15 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
+        '200':
           description: credentials
           schema:
             $ref: '#/definitions/model.GetCredentialModel'
-        "400":
+        '400':
           description: Bad Request
           schema:
             type: string
-        "500":
+        '500':
           description: Internal Server Error
           schema:
             type: string
@@ -243,6 +262,26 @@ paths:
         name: Content-Type
         required: true
         type: string
+      - name: X-Holder-Namespace
+        in: header
+        description: Holder key namespace (required with binding)
+        type: string
+        required: false
+      - name: X-Holder-Group
+        in: header
+        description: Holder key group (required with binding)
+        type: string
+        required: false
+      - name: X-Holder-Key
+        in: header
+        description: Holder key ID (required with binding)
+        type: string
+        required: false
+      - name: X-Holder-JWK-Thumbprint
+        in: header
+        description: Optional RFC 7638 JWK thumbprint
+        type: string
+        required: false
       - description: The VerifiableCredential raw data to upload
         in: body
         name: data
@@ -265,15 +304,15 @@ paths:
         required: true
         type: string
       responses:
-        "200":
+        '200':
           description: OK
           schema:
             type: string
-        "400":
+        '400':
           description: Bad Request
           schema:
             type: string
-        "500":
+        '500':
           description: Internal Server Error
           schema:
             type: string
@@ -304,15 +343,15 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
+        '200':
           description: presentations
           schema:
             $ref: '#/definitions/model.GetCredentialModel'
-        "400":
+        '400':
           description: Bad Request
           schema:
             type: string
-        "500":
+        '500':
           description: Internal Server Error
           schema:
             type: string
@@ -352,19 +391,19 @@ paths:
         required: true
         type: string
       responses:
-        "200":
+        '200':
           description: Receipt
           schema:
             type: string
-        "400":
+        '400':
           description: Bad Request
           schema:
             type: string
-        "500":
+        '500':
           description: Internal Server Error
           schema:
             type: string
       summary: Add a presentation to the storage
       tags:
       - presentations
-swagger: "2.0"
+swagger: '2.0'

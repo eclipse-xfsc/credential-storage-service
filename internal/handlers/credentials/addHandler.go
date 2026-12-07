@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"errors"
+	messaging "github.com/eclipse-xfsc/nats-message-library"
+	"net/http"
 
 	"github.com/eclipse-xfsc/credential-storage-service/internal/common"
 	handlers "github.com/eclipse-xfsc/credential-storage-service/internal/handlers/common"
@@ -18,6 +20,15 @@ func add(c *gin.Context, env *common.Environment, presentation bool) {
 		_ = handlers.ErrorResponse(c, handlers.WrongContentType, errors.New(""))
 		return
 	}
+	var binding *messaging.HolderBinding
+	if !presentation {
+		var err error
+		binding, err = readHolderBinding(c.Request.Header)
+		if err != nil {
+			c.String(http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	ctx := c.Request.Context()
 
 	id := c.Param("id")
@@ -33,7 +44,7 @@ func add(c *gin.Context, env *common.Environment, presentation bool) {
 					if msg.ProtectedHeaders().ContentEncryption() == jwa.ContentEncryptionAlgorithm(jwa.A256GCM) {
 						recipients := msg.Recipients()
 						if len(recipients) == 1 {
-							receipt, err := services.StoreMessage(ctx, id, body, authModel, env, presentation)
+							receipt, err := services.StoreMessage(ctx, id, body, authModel, env, presentation, binding)
 							if err == nil && receipt != nil {
 								c.Header("Content-Type", common.EncryptedContentType)
 								c.String(200, receipt.Receipt)
@@ -62,7 +73,7 @@ func add(c *gin.Context, env *common.Environment, presentation bool) {
 
 		if contentType == common.NormalContentType {
 			if err == nil {
-				_, err := services.StoreMessage(ctx, id, body, authModel, env, presentation)
+				_, err := services.StoreMessage(ctx, id, body, authModel, env, presentation, binding)
 				if err != nil {
 					_ = handlers.ErrorResponse(c, handlers.StoreMessageFailed, err)
 					return
@@ -102,6 +113,10 @@ func AddPresentation(c *gin.Context, env *common.Environment) {
 // @Tags credentials
 // @Accept  application/json
 // @Param Content-Type header string true "application/json"
+// @Param X-Holder-Namespace header string false "Holder key namespace (required with binding)"
+// @Param X-Holder-Group header string false "Holder key group (required with binding)"
+// @Param X-Holder-Key header string false "Holder key ID (required with binding)"
+// @Param X-Holder-JWK-Thumbprint header string false "Optional RFC 7638 JWK thumbprint"
 // @Param data body string true "The VerifiableCredential raw data to upload"
 // @Param account path string true "Account ID"
 // @Param tenantId path string true "Tenant ID"

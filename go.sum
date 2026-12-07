@@ -73,6 +73,8 @@ github.com/eclipse-xfsc/nats-message-library v1.4.3 h1:htNoUcMO7riwtjujBgH9xI4Jm
 github.com/eclipse-xfsc/nats-message-library v1.4.3/go.mod h1:1wRcQ7pBzscQLfwYy25TM8yeCNGO+2u6NFkmKZYEd5g=
 github.com/eclipse-xfsc/nats-message-library v1.5.1 h1:JmVmsfI7OUXKdO5x+otk1T1hZAh7UdE5KmAxOfr1I9k=
 github.com/eclipse-xfsc/nats-message-library v1.5.1/go.mod h1:vOqJUxJnd3K2iP++cO3erFUIl7z6XGUn2gvHlaJ8wkM=
+github.com/eclipse-xfsc/nats-message-library v1.6.0 h1:hVrBy6wf+r7OiGi7gS7J7y6nYAZYjMXyBOECbW+rpVU=
+github.com/eclipse-xfsc/nats-message-library v1.6.0/go.mod h1:vOqJUxJnd3K2iP++cO3erFUIl7z6XGUn2gvHlaJ8wkM=
 github.com/eclipse-xfsc/oid4-vci-vp-library v1.6.6 h1:1/nGnnmSXMEkDJxZJe4bInhueeyQK795XSdu3Ve/jFo=
 github.com/eclipse-xfsc/oid4-vci-vp-library v1.6.6/go.mod h1:NQAMmtn8h3htWCtdM7jkWQnLi8ByWcqnQzvz4nFFQrw=
 github.com/eclipse-xfsc/oid4-vci-vp-library v1.8.1-oidvp h1:Apkl7eBwGZv4W78UX071MwtdX3ec5cLw7QJrpHYdn8k=

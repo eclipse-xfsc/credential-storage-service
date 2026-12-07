@@ -3,8 +3,11 @@ package services
 import (
 	"context"
 	b64 "encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+
+	messaging "github.com/eclipse-xfsc/nats-message-library"
 
 	"github.com/eclipse-xfsc/credential-storage-service/internal/common"
 	"github.com/eclipse-xfsc/credential-storage-service/internal/connection"
@@ -18,7 +21,17 @@ import (
 func StoreMessage(ctx context.Context,
 	id string,
 	msg []byte,
-	authModel model.AuthModel, env *common.Environment, presentation bool) (*model.Receipt, error) {
+	authModel model.AuthModel, env *common.Environment, presentation bool, bindings ...*messaging.HolderBinding) (*model.Receipt, error) {
+	var binding *messaging.HolderBinding
+	if len(bindings) > 1 {
+		return nil, errors.New("multiple holder bindings for one credential")
+	}
+	if len(bindings) > 0 {
+		binding = bindings[0]
+	}
+	if binding != nil && (presentation || binding.Namespace == "" || binding.Group == "" || binding.KeyId == "") {
+		return nil, errors.New("invalid holder binding")
+	}
 
 	session := env.GetSession()
 
@@ -29,7 +42,7 @@ func StoreMessage(ctx context.Context,
 			receipt := handlers.CreateTransactionReciept(ctx, authModel, env)
 
 			if receipt != nil {
-				err = executeStoring(id, ctx, cipher, session, authModel, env, presentation)
+				err = executeStoring(id, ctx, cipher, session, authModel, env, presentation, binding)
 				return receipt, err
 			}
 		}
@@ -46,7 +59,7 @@ func StoreMessage(ctx context.Context,
 			logrus.Error(err.Error())
 			return nil, err
 		}
-		err = executeStoring(id, ctx, cipher, session, authModel, env, presentation)
+		err = executeStoring(id, ctx, cipher, session, authModel, env, presentation, binding)
 
 		if err != nil {
 			logrus.Error(err.Error())
@@ -60,7 +73,7 @@ func StoreMessage(ctx context.Context,
 
 }
 
-func executeStoring(id string, ctx context.Context, msg []byte, session connection.SessionInterface, authModel model.AuthModel, env *common.Environment, presentation bool) error {
+func executeStoring(id string, ctx context.Context, msg []byte, session connection.SessionInterface, authModel model.AuthModel, env *common.Environment, presentation bool, binding *messaging.HolderBinding) error {
 
 	object := "credentials"
 
@@ -68,19 +81,32 @@ func executeStoring(id string, ctx context.Context, msg []byte, session connecti
 		object = "presentations"
 	}
 
-	queryString := fmt.Sprintf(`UPDATE ocm.credentials SET %s[?] = ?, locked=False, last_update_timestamp=toTimestamp(now()) WHERE 
+	assignment := object + "[?] = ?"
+	args := []interface{}{id, b64.RawStdEncoding.EncodeToString(msg)}
+	if !presentation {
+		if binding != nil {
+			encoded, err := json.Marshal(binding)
+			if err != nil {
+				return err
+			}
+			assignment += ", holder_bindings[?] = ?"
+			args = append(args, id, string(encoded))
+		} else {
+			assignment += ", holder_bindings = holder_bindings - ?"
+			args = append(args, []string{id})
+		}
+	}
+	queryString := fmt.Sprintf(`UPDATE ocm.credentials SET %s, locked=False, last_update_timestamp=toTimestamp(now()) WHERE 
 																  		  accountPartition=? AND 
 																					region=? AND 
 																					country=? AND
 																					account=? AND
-																					tenant=?;`, object)
-
-	return session.Query(queryString,
-		id,
-		b64.RawStdEncoding.EncodeToString(msg),
+																					tenant=?;`, assignment)
+	args = append(args,
 		env.GetAccountPartition(authModel.Account),
 		authModel.Region,
 		authModel.Country,
 		authModel.Account,
-		authModel.TenantId).WithContext(ctx).Exec()
+		authModel.TenantId)
+	return session.Query(queryString, args...).WithContext(ctx).Exec()
 }

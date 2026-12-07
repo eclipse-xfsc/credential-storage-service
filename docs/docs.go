@@ -97,6 +97,34 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "name": "X-Holder-Namespace",
+                        "in": "header",
+                        "description": "Holder key namespace (required with binding)",
+                        "type": "string",
+                        "required": false
+                    },
+                    {
+                        "name": "X-Holder-Group",
+                        "in": "header",
+                        "description": "Holder key group (required with binding)",
+                        "type": "string",
+                        "required": false
+                    },
+                    {
+                        "name": "X-Holder-Key",
+                        "in": "header",
+                        "description": "Holder key ID (required with binding)",
+                        "type": "string",
+                        "required": false
+                    },
+                    {
+                        "name": "X-Holder-JWK-Thumbprint",
+                        "in": "header",
+                        "description": "Optional RFC 7638 JWK thumbprint",
+                        "type": "string",
+                        "required": false
+                    },
+                    {
                         "description": "The VerifiableCredential raw data to upload",
                         "name": "data",
                         "in": "body",
@@ -296,6 +324,12 @@ const docTemplate = `{
                 },
                 "receipt": {
                     "type": "string"
+                },
+                "holderBindings": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/messaging.HolderBinding"
+                    }
                 }
             }
         },
@@ -553,6 +587,28 @@ const docTemplate = `{
                 },
                 "rule": {
                     "$ref": "#/definitions/presentation.Rule"
+                }
+            }
+        },
+        "messaging.HolderBinding": {
+            "type": "object",
+            "required": [
+                "namespace",
+                "group",
+                "keyId"
+            ],
+            "properties": {
+                "namespace": {
+                    "type": "string"
+                },
+                "group": {
+                    "type": "string"
+                },
+                "keyId": {
+                    "type": "string"
+                },
+                "jwkThumbprint": {
+                    "type": "string"
                 }
             }
         }

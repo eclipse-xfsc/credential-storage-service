@@ -808,3 +808,50 @@ STORAGESERVICE_CRYPTO_GRPC_ADDR=crypto-provider:50051
 For local development, `deployment/docker/docker-compose.yml` starts the Storage Service, Cassandra, OpenBao, and a separate crypto-provider container.
 
 Override `CRYPTO_PROVIDER_IMAGE` when a different crypto-provider implementation or version is required.
+
+### Optional holder binding metadata (NATS message library v1.6.0)
+
+The storage subscriber accepts `holderBinding` on credential store messages. The
+reference contains `namespace`, `group`, `keyId` and optional `jwkThumbprint`.
+It is not a private key and is not embedded in the credential. Missing binding
+metadata does not establish that the credential is unbound.
+
+Migration V003 adds `holder_bindings map<text,text>` to `ocm.credentials`.
+Each map entry contains the JSON reference keyed by credential ID. The reference
+is stored separately in plaintext (credential payload encryption is unchanged).
+The credential and reference are updated or deleted in the same row mutation.
+Overwriting a credential without a reference removes its previous reference.
+Presentations do not carry these references. Existing rows need no backfill.
+
+Credential read and DCQL filter responses optionally include a top-level
+`holderBindings` object keyed by returned credential IDs, for example:
+
+```json
+{"credentials":{"c1":"credential payload"},"holderBindings":{"c1":{"namespace":"tenant","group":"account","keyId":"holder-signing-1"}}}
+```
+
+Filtered responses retain the existing `groups` structure and include references
+only for credentials returned in those groups. Existing HTTP uploads remain raw
+payloads and do not accept binding metadata. The existing NATS subscription is
+unchanged; no new publication topic is introduced. Consumers must validate the
+reference against the actual credential binding and authorized key context.
+
+Deployment: run V003 before using the updated service (also when automatic
+migrations are disabled). Run schema migrations with a single migrator to avoid
+concurrent ALTER TABLE operations. Old service instances must not overwrite
+credentials after new binding metadata is in use, as they do not maintain it.
+
+Build verification: resolve the published dependency using
+`go mod download github.com/eclipse-xfsc/nats-message-library@v1.6.0` and
+`go mod tidy`, then `go test ./...` with Go 1.25 or newer. The new dependency
+checksum could not be fetched in the offline editing environment.
+
+HTTP PUT credential uploads accept optional `X-Holder-Namespace`,
+`X-Holder-Group`, `X-Holder-Key` and `X-Holder-JWK-Thumbprint` headers.
+The first three must be supplied together; the thumbprint is optional.
+Incomplete or empty supplied headers return HTTP 400. Without headers,
+no binding is stored (an existing binding for the overwritten ID is removed).
+The raw credential body and content type are unchanged in both storage modes.
+These headers are metadata, not authorization: gateways must prevent untrusted
+header injection, and presentation consumers must validate the key against the
+credential and authorized holder context. Presentation uploads and chaining are unchanged.
